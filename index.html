@@ -53,9 +53,9 @@
   </div>
 
   <div class="stats">
-    今日大单活跃股数量：<strong id="activeCount">-</strong> 只
-    <div style="font-size:12px; color:#888; margin-top:4px;">（主力净流入 > 5000万 的股票，作为大单活跃近似统计）</div>
-    <div style="font-size:12px; color:#888; margin-top:2px;">已剔除：ST / *ST、科创板（688）</div>
+    超大单净流入排名（买盘成交量 - 卖盘成交量）
+    <div style="font-size:12px; color:#888; margin-top:4px;">排序依据：超大单净流入金额（近似买卖量差）</div>
+    <div style="font-size:12px; color:#888; margin-top:2px;">已剔除：ST/*ST、涨停、科创板（688）、北交所（8/4 开头）</div>
   </div>
 
   <div id="content">
@@ -63,26 +63,29 @@
   </div>
 
   <div class="note">
-    说明：本页面使用东方财富公开资金流接口，实时显示主力 / 超大单 / 大单净流入排名。<br>
-    数据为汇总净额，非单笔 7000 手逐笔明细。真正的逐笔大单监控需要专业 Level-2 推送服务。
+    说明：使用东方财富公开接口，按超大单净流入（买盘 - 卖盘）排名。<br>
+    涨停炸板因以精确判断（缺少盘中最高价与涨停价历史），已剔除当前涨停股。数据为汇总净额，非单笔手数。
   </div>
 
 <script>
-const THRESHOLD = 50000000; // 5000万
-
 function formatNum(n) {
   if (!n) return "0";
   return (n / 10000).toFixed(0);
 }
 
 function isExcluded(stock) {
-  const code = stock.f12 || "";
+  const code = (stock.f12 || "").toString();
   const name = stock.f14 || "";
+  const pct = stock.f3 || 0;
 
-  // 剔除科创板（688 开头）
-  if (code.startsWith("688")) return true;
   // 剔除 ST / *ST
   if (name.includes("ST")) return true;
+  // 剔除科创板
+  if (code.startsWith("688")) return true;
+  // 剔除北交所（大多以 8 或 4 开头）
+  if (code.startsWith("8") || code.startsWith("4")) return true;
+  // 剔除涨停（主板约≥9.5%，创业板/科创约≥19.5%，简化判断）
+  if (pct >= 9.5) return true;
   return false;
 }
 
@@ -91,9 +94,9 @@ function render(data) {
   // 过滤
   stocks = stocks.filter(s => !isExcluded(s));
 
-  const activeCount = stocks.filter(s => (s.f62 || 0) > THRESHOLD).length;
+  // 按超大单净流入降序（f66）
+  stocks.sort((a, b) => (b.f66 || 0) - (a.f66 || 0));
 
-  document.getElementById("activeCount").textContent = activeCount;
   document.getElementById("updateTime").textContent = "更新时间：" + new Date().toLocaleTimeString();
 
   if (stocks.length === 0) {
@@ -105,27 +108,25 @@ function render(data) {
     <thead>
       <tr>
         <th>代码</th><th>名称</th><th>最新价</th><th>涨跌幅</th>
-        <th>主力净流入(万)</th><th>超大单净额(万)</th><th>大单净额(万)</th>
+        <th>超大单净流入(万)</th><th>主力净流入(万)</th>
       </tr>
     </thead>
     <tbody>`;
 
   stocks.forEach(s => {
-    const main = s.f62 || 0;
     const superNet = s.f66 || 0;
-    const large = s.f72 || 0;
+    const main = s.f62 || 0;
     const pct = s.f3 || 0;
-    const isBig = main > THRESHOLD;
     const pctClass = pct >= 0 ? "pos" : "neg";
+    const isPositive = superNet > 0;
 
-    html += `<tr class="${isBig ? 'big' : ''}">
+    html += `<tr class="${isPositive ? 'big' : ''}">
       <td>${s.f12 || ''}</td>
       <td>${s.f14 || ''}</td>
       <td>${s.f2 || '-'}</td>
       <td class="${pctClass}">${pct}%</td>
-      <td class="${main >= 0 ? 'pos' : 'neg'}">${formatNum(main)}</td>
       <td class="${superNet >= 0 ? 'pos' : 'neg'}">${formatNum(superNet)}</td>
-      <td class="${large >= 0 ? 'pos' : 'neg'}">${formatNum(large)}</td>
+      <td class="${main >= 0 ? 'pos' : 'neg'}">${formatNum(main)}</td>
     </tr>`;
   });
 
@@ -144,7 +145,8 @@ function fetchData() {
 
   const script = document.createElement("script");
   script.id = cbName;
-  script.src = `https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=50&po=1&np=1&fltt=2&invt=2&fid=f62&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f12,f14,f2,f3,f62,f66,f72&cb=${cbName}&_=${Date.now()}`;
+  // 按超大单净流入 f66 排序，pz 加大以获取更多
+  script.src = `https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=100&po=1&np=1&fltt=2&invt=2&fid=f66&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f12,f14,f2,f3,f62,f66&cb=${cbName}&_=${Date.now()}`;
   document.body.appendChild(script);
 }
 
