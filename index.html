@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>大单雷达</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #0f1419;
+    color: #e6e6e6;
+    margin: 0;
+    padding: 16px;
+  }
+  h1 { color: #00c853; margin: 0 0 8px; font-size: 22px; }
+  .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 8px; }
+  .time { color: #888; font-size: 13px; }
+  .stats {
+    background: #1a2332;
+    padding: 12px 16px;
+    border-radius: 8px;
+    margin-bottom: 16px;
+    font-size: 15px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+  th, td {
+    padding: 10px 8px;
+    text-align: left;
+    border-bottom: 1px solid #2a3548;
+  }
+  th {
+    background: #1e2a3a;
+    position: sticky;
+    top: 0;
+    font-weight: 600;
+  }
+  .pos { color: #00c853; }
+  .neg { color: #ff5252; }
+  .big { background: #1a3a2a; }
+  .loading { text-align: center; padding: 40px; color: #888; }
+  .note { color: #666; font-size: 12px; margin-top: 20px; line-height: 1.5; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <h1>大单雷达</h1>
+    <div class="time" id="updateTime">加载中...</div>
+  </div>
+
+  <div class="stats">
+    今日大单活跃股数量：<strong id="activeCount">-</strong> 只
+    <div style="font-size:12px; color:#888; margin-top:4px;">（主力净流入 > 5000万 的股票，作为大单活跃近似统计）</div>
+  </div>
+
+  <div id="content">
+    <div class="loading">正在获取数据...</div>
+  </div>
+
+  <div class="note">
+    说明：本页面使用东方财富公开资金流接口，实时显示主力 / 超大单 / 大单净流入排名。<br>
+    数据为汇总净额，非单笔 7000 手逐笔明细。真正的逐笔大单监控需要专业 Level-2 推送服务。
+  </div>
+
+<script>
+const THRESHOLD = 50000000; // 5000万
+
+function formatNum(n) {
+  if (!n) return "0";
+  return (n / 10000).toFixed(0);
+}
+
+function render(data) {
+  const stocks = data?.data?.diff || [];
+  const activeCount = stocks.filter(s => (s.f62 || 0) > THRESHOLD).length;
+
+  document.getElementById("activeCount").textContent = activeCount;
+  document.getElementById("updateTime").textContent = "更新时间：" + new Date().toLocaleTimeString();
+
+  if (stocks.length === 0) {
+    document.getElementById("content").innerHTML = '<div class="loading">暂无数据（可能非交易时段）</div>';
+    return;
+  }
+
+  let html = `<table>
+    <thead>
+      <tr>
+        <th>代码</th><th>名称</th><th>最新价</th><th>涨跌幅</th>
+        <th>主力净流入(万)</th><th>超大单净额(万)</th><th>大单净额(万)</th>
+      </tr>
+    </thead>
+    <tbody>`;
+
+  stocks.forEach(s => {
+    const main = s.f62 || 0;
+    const superNet = s.f66 || 0;
+    const large = s.f72 || 0;
+    const pct = s.f3 || 0;
+    const isBig = main > THRESHOLD;
+    const pctClass = pct >= 0 ? "pos" : "neg";
+
+    html += `<tr class="${isBig ? 'big' : ''}">
+      <td>${s.f12 || ''}</td>
+      <td>${s.f14 || ''}</td>
+      <td>${s.f2 || '-'}</td>
+      <td class="${pctClass}">${pct}%</td>
+      <td class="${main >= 0 ? 'pos' : 'neg'}">${formatNum(main)}</td>
+      <td class="${superNet >= 0 ? 'pos' : 'neg'}">${formatNum(superNet)}</td>
+      <td class="${large >= 0 ? 'pos' : 'neg'}">${formatNum(large)}</td>
+    </tr>`;
+  });
+
+  html += "</tbody></table>";
+  document.getElementById("content").innerHTML = html;
+}
+
+function fetchData() {
+  const cbName = "eastmoneyCallback_" + Date.now();
+  window[cbName] = function(data) {
+    render(data);
+    delete window[cbName];
+    const script = document.getElementById(cbName);
+    if (script) script.remove();
+  };
+
+  const script = document.createElement("script");
+  script.id = cbName;
+  script.src = `https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=50&po=1&np=1&fltt=2&invt=2&fid=f62&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f12,f14,f2,f3,f62,f66,f72&cb=${cbName}&_=${Date.now()}`;
+  document.body.appendChild(script);
+}
+
+// 首次加载
+fetchData();
+
+// 每 8 秒自动刷新
+setInterval(fetchData, 8000);
+</script>
+</body>
+</html>
