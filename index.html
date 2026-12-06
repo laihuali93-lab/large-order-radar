@@ -55,6 +55,7 @@
   <div class="stats">
     今日大单活跃股数量：<strong id="activeCount">-</strong> 只
     <div style="font-size:12px; color:#888; margin-top:4px;">（主力净流入 > 5000万 的股票，作为大单活跃近似统计）</div>
+    <div style="font-size:12px; color:#888; margin-top:2px;">已剔除：ST / *ST、科创板（688）</div>
   </div>
 
   <div id="content">
@@ -74,8 +75,21 @@ function formatNum(n) {
   return (n / 10000).toFixed(0);
 }
 
+function isExcluded(stock) {
+  const code = stock.f12 || "";
+  const name = stock.f14 || "";
+  // 剔除科创板（688 开头）
+  if (code.startsWith("688")) return true;
+  // 剔除 ST / *ST
+  if (name.includes("ST")) return true;
+  return false;
+}
+
 function render(data) {
-  const stocks = data?.data?.diff || [];
+  let stocks = data?.data?.diff || [];
+  // 过滤
+  stocks = stocks.filter(s => !isExcluded(s));
+
   const activeCount = stocks.filter(s => (s.f62 || 0) > THRESHOLD).length;
 
   document.getElementById("activeCount").textContent = activeCount;
