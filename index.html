@@ -55,7 +55,7 @@
   <div class="stats">
     今日大单活跃股数量：<strong id="activeCount">-</strong> 只
     <div style="font-size:12px; color:#888; margin-top:4px;">（主力净流入 > 5000万 的股票，作为大单活跃近似统计）</div>
-    <div style="font-size:12px; color:#888; margin-top:2px;">已剔除：ST / *ST、科创板（688）</div>
+    <div style="font-size:12px; color:#888; margin-top:2px;">已剔除：ST / *ST、科创板（688）、流通市值 > 200亿</div>
   </div>
 
   <div id="content">
@@ -69,6 +69,7 @@
 
 <script>
 const THRESHOLD = 50000000; // 5000万
+const CAP_LIMIT = 20000000000; // 200亿
 
 function formatNum(n) {
   if (!n) return "0";
@@ -78,10 +79,14 @@ function formatNum(n) {
 function isExcluded(stock) {
   const code = stock.f12 || "";
   const name = stock.f14 || "";
+  const circCap = stock.f21 || 0;
+
   // 剔除科创板（688 开头）
   if (code.startsWith("688")) return true;
   // 剔除 ST / *ST
   if (name.includes("ST")) return true;
+  // 剔除流通市值 > 200亿
+  if (circCap > CAP_LIMIT) return true;
   return false;
 }
 
@@ -143,7 +148,7 @@ function fetchData() {
 
   const script = document.createElement("script");
   script.id = cbName;
-  script.src = `https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=50&po=1&np=1&fltt=2&invt=2&fid=f62&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f12,f14,f2,f3,f62,f66,f72&cb=${cbName}&_=${Date.now()}`;
+  script.src = `https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=50&po=1&np=1&fltt=2&invt=2&fid=f62&fs=m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23&fields=f12,f14,f2,f3,f21,f62,f66,f72&cb=${cbName}&_=${Date.now()}`;
   document.body.appendChild(script);
 }
 
